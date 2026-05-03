@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Daily Ritual Log</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+/* ── RESET ── */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+/* ── BODY ── */
+body {
+  font-family:'DM Sans',sans-serif;
+  min-height:100vh;
+  background:linear-gradient(135deg,#E8E0D0 0%,#F2EDE0 50%,#E0D8C8 100%);
+  display:flex; flex-direction:column; align-items:center;
+  padding:24px 16px 100px;
+  overflow-x:hidden;
+}
+
+/* ── CAPTURE ZONE ── */
+#capture-root {
+  display:flex; flex-direction:column; align-items:center;
+  width:100%; max-width:360px;
+  position:relative; z-index:1;
+}
+
+/* ── HEADER ── */
+.site-header { text-align:center; margin-bottom:22px; width:100%; }
+.site-header h1 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:clamp(26px,7vw,36px); font-weight:300;
+  color:#2A2A2A; letter-spacing:0.08em; line-height:1.1;
+}
+.site-header h1 em { font-style:italic; color:#B8956A; }
+.site-header .tag {
+  font-size:10px; letter-spacing:0.26em; text-transform:uppercase;
+  color:#8A8A8A; margin-top:5px;
+}
+
+/* ── PLAYER SHELL ── */
+.player-body {
+  width:100%; max-width:300px;
+  background:linear-gradient(160deg,#F0F0F0 0%,#D8D8D8 40%,#C6C6C6 70%,#D2D2D2 100%);
+  border-radius:34px;
+  padding:16px 16px 26px;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.9),
+    inset 0 -2px 0 rgba(0,0,0,0.12),
+    0 20px 60px rgba(0,0,0,0.28),
+    0 4px 12px rgba(0,0,0,0.14);
+  position:relative;
+}
+.player-body::before {
+  content:''; position:absolute; top:0; left:12%; right:12%; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.9),transparent);
+}
+
+/* ── SCREEN ── */
+.screen-bezel {
+  background:#181818; border-radius:9px; padding:3px;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.18);
+  margin-bottom:16px;
+}
+.screen {
+  background:#0A0F1A; border-radius:7px;
+  width:100%; aspect-ratio:4/3;
+  overflow:hidden;
+  /* 딱 하나의 view만 보이게: position relative + children absolute */
+  position:relative;
+}
+
+/* ── VIEWS: position absolute, 한 번에 하나만 visible ── */
+.view {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column;
+  opacity:0; pointer-events:none;
+  transition:opacity 0.25s;
+}
+.view.active {
+  opacity:1; pointer-events:auto;
+}
+
+/* ── SHARED: top bar ── */
+.topbar {
+  background:linear-gradient(180deg,#1C2C24,#0E1A12);
+  padding:4px 9px 3px;
+  display:flex; align-items:center; justify-content:space-between;
+  flex-shrink:0; border-bottom:1px solid rgba(0,0,0,0.35);
+}
+.topbar-title { font-size:9.5px; font-weight:600; color:rgba(255,255,255,0.85); letter-spacing:0.05em; }
+.topbar-sub   { font-size:9px;   font-weight:600; color:rgba(255,255,255,0.85); }
+.topbar-track { font-size:9px;   color:rgba(255,255,255,0.45); }
+
+.batt {
+  width:18px; height:9px;
+  border:1px solid rgba(255,255,255,0.3); border-radius:2px;
+  display:flex; align-items:center; padding:1.5px; position:relative;
+}
+.batt::after {
+  content:''; position:absolute; right:-4px; top:50%; transform:translateY(-50%);
+  width:2px; height:5px; background:rgba(255,255,255,0.3); border-radius:0 1px 1px 0;
+}
+.batt-fill { height:100%; width:70%; background:#7EC8A0; border-radius:1px; }
+
+/* ── HOME VIEW ── */
+.home-body { flex:1; display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+
+.menu-item {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:6px 10px; cursor:pointer; position:relative;
+  border-bottom:1px solid rgba(255,255,255,0.04);
+  flex-shrink:0;
+}
+.menu-item.sel { background:linear-gradient(90deg,#1E4A30,#163520); }
+.menu-item.sel::before {
+  content:''; position:absolute; left:0; top:0; bottom:0;
+  width:3px; background:#7EC8A0;
+}
+.menu-item .ml { font-size:11px; color:rgba(255,255,255,0.82); }
+.menu-item.sel .ml { color:#fff; font-weight:500; }
+.menu-item .ma { font-size:9px; color:rgba(255,255,255,0.22); }
+.menu-item.sel .ma { color:#7EC8A0; }
+
+.home-ticker {
+  background:linear-gradient(90deg,#0E2A1C,#0A1E14);
+  padding:4px 9px; display:flex; align-items:center; gap:5px;
+  border-top:1px solid rgba(0,0,0,0.3); flex-shrink:0;
+}
+.ht-label { font-size:7.5px; color:#7EC8A0; font-weight:600; letter-spacing:0.08em; white-space:nowrap; }
+.ht-scroll { font-size:7.5px; color:rgba(255,255,255,0.5); overflow:hidden; white-space:nowrap; flex:1; }
+.scr-copy { padding:2px 8px; text-align:right; flex-shrink:0; }
+.scr-copy span { font-size:5.5px; color:rgba(126,200,160,0.2); letter-spacing:0.08em; }
+
+/* ── NOW-PLAYING VIEW ── */
+.np-body { flex:1; display:flex; flex-direction:column; min-height:0; }
+
+/* art + info row */
+.np-main {
+  flex:1; display:flex; flex-direction:row;
+  padding:7px 8px 4px; gap:8px; min-height:0;
+}
+
+/* album art */
+.art-box {
+  flex-shrink:0;
+  /* 높이 = np-main height, 1:1 비율 */
+  height:100%;
+  aspect-ratio:1/1;
+  border-radius:4px; overflow:hidden;
+  border:1px solid rgba(255,255,255,0.12);
+  background:rgba(255,255,255,0.06);
+  position:relative; cursor:pointer;
+}
+/* 사진 img - 절대로 꽉 채움 */
+.art-box img {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+  object-fit:cover; border-radius:3px;
+  display:none; /* JS가 켬/끔 */
+}
+/* 빈 placeholder */
+.art-empty {
+  position:absolute; inset:0;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:3px;
+}
+.art-empty .ae-icon { font-size:20px; opacity:0.35; }
+.art-empty .ae-hint { font-size:6.5px; color:rgba(255,255,255,0.28); text-align:center; letter-spacing:0.05em; line-height:1.4; }
+
+/* info panel */
+.np-info { flex:1; display:flex; flex-direction:column; min-width:0; padding-top:1px; gap:3px; }
+.np-dayname {
+  font-family:'Cormorant Garamond',serif; font-size:15px; font-style:italic;
+  color:rgba(255,255,255,0.9); letter-spacing:0.04em; line-height:1.1;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0;
+}
+.np-note {
+  font-size:8px; color:rgba(255,255,255,0.48); line-height:1.55;
+  overflow:hidden; display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical;
+  word-break:break-word; flex:1;
+}
+.np-dots { display:flex; gap:3px; flex-shrink:0; }
+.dot { width:4px; height:4px; border-radius:50%; background:#3A5A48; transition:all 0.2s; }
+.dot.on { background:#7EC8A0; width:10px; border-radius:2px; }
+
+/* progress bar */
+.np-bar-row { flex-shrink:0; padding:3px 8px 5px; display:flex; flex-direction:column; gap:3px; }
+.np-track {
+  width:100%; height:3px; background:rgba(255,255,255,0.1);
+  border-radius:2px; overflow:hidden; cursor:pointer;
+}
+.np-fill { height:100%; width:0%; background:linear-gradient(90deg,#7EC8A0,rgba(126,200,160,0.55)); border-radius:2px; transition:width 0.4s linear; }
+.np-times { display:flex; justify-content:space-between; align-items:center; }
+.np-t { font-size:8px; color:rgba(255,255,255,0.38); font-variant-numeric:tabular-nums; }
+.np-t.remain::before { content:'-'; }
+.np-ctrl { display:flex; gap:14px; align-items:center; }
+.ctrl-btn { font-size:10px; color:rgba(255,255,255,0.32); cursor:pointer; user-select:none; }
+.ctrl-btn.play { font-size:13px; color:#7EC8A0; }
+
+/* ── WHEEL ── */
+.wheel-section { display:flex; flex-direction:column; align-items:center; }
+.wheel-wrap {
+  position:relative; width:172px; height:172px;
+  user-select:none; touch-action:none;
+}
+.wheel-ring {
+  position:absolute; inset:0; border-radius:50%;
+  background:radial-gradient(circle at 30% 30%,#E2E2E2,#B8B8B8 40%,#A0A0A0 70%,#B2B2B2);
+  box-shadow:0 3px 12px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.8), inset 0 -1px 0 rgba(0,0,0,0.2);
+  cursor:pointer;
+}
+.wlabel {
+  position:absolute; font-size:8px; font-weight:500;
+  color:#8A8A8A; letter-spacing:0.05em; text-transform:uppercase;
+}
+.wlabel.top    { top:11px;    left:50%; transform:translateX(-50%); }
+.wlabel.bottom { bottom:11px; left:50%; transform:translateX(-50%); }
+.wlabel.left   { left:9px;    top:50%;  transform:translateY(-50%); }
+.wlabel.right  { right:9px;   top:50%;  transform:translateY(-50%); }
+
+.center-btn {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:66px; height:66px; border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#D8D8D8,#B0B0B0 50%,#A0A0A0);
+  box-shadow:0 2px 6px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -1px 0 rgba(0,0,0,0.2);
+  border:none; cursor:pointer; z-index:10;
+  display:flex; align-items:center; justify-content:center;
+  transition:transform 0.1s;
+}
+.center-btn:active { transform:translate(-50%,-50%) scale(0.94); }
+.center-btn span { font-size:13px; color:#888; pointer-events:none; }
+
+@keyframes wSpin {
+  0%  { background:radial-gradient(circle at 30% 30%,#E2E2E2,#B8B8B8 40%,#A0A0A0 70%,#B2B2B2); }
+  50% { background:radial-gradient(circle at 70% 30%,#E2E2E2,#B8B8B8 40%,#A0A0A0 70%,#B2B2B2); }
+  100%{ background:radial-gradient(circle at 30% 30%,#E2E2E2,#B8B8B8 40%,#A0A0A0 70%,#B2B2B2); }
+}
+.wheel-ring.spin { animation:wSpin 0.28s ease-out; }
+
+/* ── HINT + COPYRIGHT ── */
+.hint {
+  font-size:10px; color:#8A8A8A; text-align:center;
+  letter-spacing:0.1em; margin-top:10px; line-height:1.7;
+}
+.hint b {
+  display:inline-block; background:rgba(0,0,0,0.07);
+  border-radius:5px; padding:1px 7px; font-size:9px; font-weight:400; color:#2A2A2A;
+}
+.page-copy { font-size:9px; color:rgba(138,138,138,0.4); letter-spacing:0.08em; margin-top:11px; }
+
+/* ── FAB ── */
+.fab {
+  position:fixed; bottom:26px; right:18px; z-index:80;
+  display:none; align-items:center; gap:6px;
+  background:linear-gradient(135deg,#2A2A2A,#3A3A3A); color:#fff;
+  border:none; border-radius:28px; padding:11px 17px 11px 13px;
+  font-family:'DM Sans',sans-serif; font-size:12px; font-weight:500; letter-spacing:0.04em;
+  cursor:pointer;
+  box-shadow:0 6px 24px rgba(42,42,42,0.35);
+  transition:transform 0.15s;
+}
+.fab.on { display:flex; animation:fabPop 0.38s cubic-bezier(0.34,1.56,0.64,1); }
+.fab:active { transform:scale(0.95); }
+@keyframes fabPop { from{transform:scale(0.3) translateY(18px);opacity:0;} to{transform:scale(1) translateY(0);opacity:1;} }
+
+/* ── MODALS ── */
+@keyframes slideUp { from{transform:translateY(100%);opacity:0;} to{transform:translateY(0);opacity:1;} }
+
+.overlay {
+  display:none; position:fixed; inset:0; z-index:100;
+  background:rgba(10,15,26,0.86); backdrop-filter:blur(8px);
+  align-items:flex-end; justify-content:center;
+}
+.overlay.open { display:flex; }
+
+.sheet {
+  background:#FAF7F2; border-radius:28px 28px 0 0;
+  width:100%; max-width:500px; max-height:92vh; overflow-y:auto;
+  padding:22px 18px 36px;
+  animation:slideUp 0.3s cubic-bezier(0.25,0.46,0.45,0.94);
+}
+.handle { width:38px; height:4px; background:#C8C8C8; border-radius:2px; margin:0 auto 16px; }
+.sh-title { font-family:'Cormorant Garamond',serif; font-size:23px; font-style:italic; color:#2A2A2A; text-align:center; margin-bottom:3px; }
+.sh-sub   { font-size:10px; color:#8A8A8A; letter-spacing:0.14em; text-transform:uppercase; text-align:center; margin-bottom:18px; }
+.sec-lbl  { font-size:10px; letter-spacing:0.18em; text-transform:uppercase; color:#8A8A8A; font-weight:500; margin-bottom:7px; }
+
+/* photo grid */
+.pgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin-bottom:18px; }
+.pgrid-cell { display:flex; flex-direction:column; align-items:center; gap:3px; }
+.pgrid-lbl { font-size:8px; color:#8A8A8A; letter-spacing:0.08em; text-transform:uppercase; font-weight:500; }
+.pslot {
+  width:100%; aspect-ratio:1; border:1.5px dashed #C8C8C8; border-radius:7px;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; overflow:hidden; position:relative;
+  background:#F5F0E8; transition:border-color 0.18s, transform 0.12s;
+}
+.pslot:active { transform:scale(0.95); }
+.pslot.has { border-style:solid; border-color:#D4B896; }
+.pslot img { width:100%; height:100%; object-fit:cover; border-radius:5px; display:block; }
+.pslot .plus { font-size:14px; color:#C8C8C8; }
+.pslot.has .plus { display:none; }
+.rm {
+  position:absolute; top:2px; right:2px;
+  width:14px; height:14px; border-radius:50%;
+  background:rgba(0,0,0,0.55); border:none; color:#fff;
+  font-size:7px; cursor:pointer; display:none; align-items:center; justify-content:center; z-index:5;
+}
+.pslot.has .rm { display:flex; }
+
+input[type=file] { display:none; }
+
+/* note grid */
+.ngrid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin-bottom:18px; }
+.nlbl { font-size:8px; color:#8A8A8A; text-align:center; margin-bottom:2px; letter-spacing:0.06em; text-transform:uppercase; }
+.note-ta {
+  width:100%; aspect-ratio:1; border:1px solid #E8E8E8; border-radius:6px; background:#fff;
+  font-family:'DM Sans',sans-serif; font-size:7.5px; color:#2A2A2A;
+  padding:3px; resize:none; outline:none; text-align:center; line-height:1.3;
+  transition:border-color 0.18s;
+}
+.note-ta:focus { border-color:#B8956A; }
+.note-ta::placeholder { color:#C8C8C8; }
+
+.close-row { border-top:1px solid #E8E8E8; padding-top:14px; }
+.btn-done {
+  width:100%; padding:12px; border:1.5px solid #C8C8C8; border-radius:13px;
+  background:transparent; cursor:pointer;
+  font-family:'DM Sans',sans-serif; font-size:12px; color:#8A8A8A; letter-spacing:0.05em;
+  transition:background 0.14s;
+}
+.btn-done:active { background:#E8E8E8; }
+
+/* dl options sheet */
+.dl-title { font-family:'Cormorant Garamond',serif; font-size:21px; font-style:italic; color:#2A2A2A; text-align:center; margin-bottom:4px; }
+.dl-sub   { font-size:10px; color:#8A8A8A; letter-spacing:0.12em; text-transform:uppercase; text-align:center; margin-bottom:18px; }
+.dl-row   { display:flex; gap:9px; margin-bottom:10px; }
+.dl-btn {
+  flex:1; padding:13px 8px; border:none; border-radius:13px; cursor:pointer;
+  font-family:'DM Sans',sans-serif; font-size:12px; font-weight:500;
+  display:flex; flex-direction:column; align-items:center; gap:2px; transition:transform 0.12s;
+}
+.dl-btn:active { transform:scale(0.96); }
+.dl-45  { background:linear-gradient(135deg,#2A2A2A,#3A3A3A); color:#fff; box-shadow:0 4px 14px rgba(42,42,42,0.26); }
+.dl-916 { background:linear-gradient(135deg,#B8956A,#D4B896); color:#fff; box-shadow:0 4px 14px rgba(184,149,106,0.26); }
+.dl-sub2 { font-size:8.5px; opacity:0.7; letter-spacing:0.07em; }
+.dl-cancel {
+  width:100%; padding:12px; border:1.5px solid #C8C8C8; border-radius:13px;
+  background:transparent; cursor:pointer;
+  font-family:'DM Sans',sans-serif; font-size:12px; color:#8A8A8A; transition:background 0.14s;
+}
+.dl-cancel:active { background:#E8E8E8; }
+
+/* preview sheet */
+.prev-sheet {
+  background:#FAF7F2; border-radius:28px 28px 0 0;
+  width:100%; max-width:500px; max-height:92vh;
+  display:flex; flex-direction:column; padding:20px 18px 34px; gap:11px;
+  animation:slideUp 0.3s cubic-bezier(0.25,0.46,0.45,0.94);
+}
+.prev-top { display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }
+.prev-lbl { font-size:12px; font-weight:500; color:#2A2A2A; }
+.prev-x {
+  background:#E8E8E8; border:none; border-radius:50%;
+  width:27px; height:27px; font-size:11px; cursor:pointer; color:#8A8A8A;
+  display:flex; align-items:center; justify-content:center;
+}
+.prev-img-wrap {
+  flex:1; min-height:0; border-radius:11px; background:#E8E8E8; overflow:hidden;
+  display:flex; align-items:center; justify-content:center;
+}
+.prev-img-wrap img { width:100%; height:100%; object-fit:contain; border-radius:11px; }
+.prev-dl {
+  padding:13px; border:none; border-radius:13px; flex-shrink:0;
+  background:linear-gradient(135deg,#2A2A2A,#3A3A3A); color:#fff;
+  font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500; cursor:pointer;
+  transition:transform 0.12s;
+}
+.prev-dl:active { transform:scale(0.97); }
+
+/* toast */
+.toast {
+  position:fixed; bottom:88px; left:50%;
+  transform:translateX(-50%) translateY(14px);
+  background:#2A2A2A; color:#fff; padding:8px 16px;
+  border-radius:18px; font-size:12px; opacity:0;
+  transition:all 0.28s; pointer-events:none; z-index:200; white-space:nowrap;
+}
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+@media(max-width:360px){
+  .player-body { max-width:272px; }
+  .wheel-wrap { width:154px; height:154px; }
+  .center-btn { width:58px; height:58px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ CAPTURE ZONE ═══ -->
+<div id="capture-root">
+
+  <header class="site-header">
+    <h1>Daily <em>Ritual</em> Log</h1>
+    <p class="tag">Make your own daily ritual log</p>
+  </header>
+
+  <div class="player-body">
+
+    <!-- SCREEN -->
+    <div class="screen-bezel">
+      <div class="screen" id="screen">
+
+        <!-- HOME VIEW -->
+        <div class="view active" id="view-home">
+          <div class="topbar">
+            <span class="topbar-title">Daily Ritual Log</span>
+            <div class="batt"><div class="batt-fill"></div></div>
+          </div>
+          <div class="home-body" id="home-menu-wrap"></div>
+          <div class="home-ticker">
+            <span class="ht-label">Now ›</span>
+            <span class="ht-scroll" id="ht-scroll">Mon · Tue · Wed · Thu · Fri · Sat · Sun</span>
+          </div>
+          <div class="scr-copy"><span>© 2026 atum.vibe</span></div>
+        </div>
+
+        <!-- NOW-PLAYING VIEW -->
+        <div class="view" id="view-np">
+          <div class="topbar">
+            <span class="topbar-track" id="np-track">1 / 7</span>
+            <span class="topbar-sub">지금 재생 중</span>
+            <div class="batt"><div class="batt-fill"></div></div>
+          </div>
+          <div class="np-body">
+            <div class="np-main">
+              <!-- 앨범아트 -->
+              <div class="art-box" id="art-box">
+                <img id="art-img" src="" alt="">
+                <div class="art-empty" id="art-empty">
+                  <span class="ae-icon">♪</span>
+                  <span class="ae-hint">tap to add<br>photo</span>
+                </div>
+              </div>
+              <!-- 정보 -->
+              <div class="np-info">
+                <div class="np-dayname" id="np-dayname">Monday</div>
+                <div class="np-note"   id="np-note"></div>
+                <div class="np-dots"   id="np-dots"></div>
+              </div>
+            </div>
+            <!-- 진행 바 -->
+            <div class="np-bar-row">
+              <div class="np-track" id="np-prog-track">
+                <div class="np-fill" id="np-fill"></div>
+              </div>
+              <div class="np-times">
+                <span class="np-t" id="np-elapsed">0:00</span>
+                <div class="np-ctrl">
+                  <span class="ctrl-btn" id="np-prev">⏮</span>
+                  <span class="ctrl-btn play" id="np-play">▶</span>
+                  <span class="ctrl-btn" id="np-next">⏭</span>
+                </div>
+                <span class="np-t remain" id="np-remain">2:54</span>
+              </div>
+            </div>
+          </div>
+          <div class="scr-copy"><span>© 2026 atum.vibe</span></div>
+        </div>
+
+      </div><!-- /screen -->
+    </div><!-- /screen-bezel -->
+
+    <!-- WHEEL -->
+    <div class="wheel-section">
+      <div class="wheel-wrap" id="wheel">
+        <div class="wheel-ring" id="wheel-ring">
+          <span class="wlabel top">menu</span>
+          <span class="wlabel bottom">play</span>
+          <span class="wlabel left">‹‹</span>
+          <span class="wlabel right">››</span>
+        </div>
+        <button class="center-btn" id="center-btn"><span>●</span></button>
+      </div>
+    </div>
+
+  </div><!-- /player-body -->
+
+  <p class="hint"><b>scroll wheel</b> to browse days &nbsp;·&nbsp; <b>center</b> to add photo</p>
+  <p class="page-copy">© 2026 atum.vibe</p>
+
+</div><!-- /capture-root -->
+
+<!-- FAB -->
+<button class="fab" id="fab">⬇ Download</button>
+
+<!-- UPLOAD MODAL -->
+<div class="overlay" id="ov-upload">
+  <div class="sheet">
+    <div class="handle"></div>
+    <h2 class="sh-title">Weekly Ritual Log</h2>
+    <p class="sh-sub">Tap each day to add a photo</p>
+    <div class="sec-lbl">Photos</div>
+    <div class="pgrid" id="pgrid"></div>
+    <div class="sec-lbl">Notes (optional)</div>
+    <div class="ngrid" id="ngrid"></div>
+    <div class="close-row">
+      <button class="btn-done" id="btn-done">Done ✓</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="image/*">
+
+<!-- DOWNLOAD OPTIONS MODAL -->
+<div class="overlay" id="ov-dl">
+  <div class="sheet" style="max-height:unset;overflow-y:unset;">
+    <div class="handle"></div>
+    <div class="dl-title">Download Log</div>
+    <div class="dl-sub">Full screen capture</div>
+    <div class="dl-row">
+      <button class="dl-btn dl-45"  id="dl-45">📸 Feed<span class="dl-sub2">4:5 · 1080×1350</span></button>
+      <button class="dl-btn dl-916" id="dl-916">📱 Story<span class="dl-sub2">9:16 · 1080×1920</span></button>
+    </div>
+    <button class="dl-cancel" id="dl-cancel">취소</button>
+  </div>
+</div>
+
+<!-- PREVIEW MODAL -->
+<div class="overlay" id="ov-prev">
+  <div class="prev-sheet">
+    <div class="handle" style="flex-shrink:0;"></div>
+    <div class="prev-top">
+      <span class="prev-lbl" id="prev-lbl">Preview</span>
+      <button class="prev-x" id="prev-x">✕</button>
+    </div>
+    <div class="prev-img-wrap"><img id="prev-img" src="" alt=""></div>
+    <button class="prev-dl" id="prev-dl">⬇ 저장하기</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========================================================
+   DAILY RITUAL LOG — main script
+   완전 새 작성: 아이팟 1개, 사진 표시 버그 완전 수정
+======================================================== */
+
+const DAYS  = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DFULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+// ── 앱 상태 ──
+const wd = {
+  photos: Array(7).fill(null),
+  notes:  Array(7).fill('')
+};
+let curDay  = 0;
+let curMenu = 0;
+let curView = 'home'; // 'home' | 'np'
+let curFileTgt = -1;
+
+// ── 재생 상태 ──
+let elapsed = 0, playing = false, playTimer = null;
+const TLEN = 174;
+
+// ── 자주 쓰는 DOM refs ──
+const artImg   = document.getElementById('art-img');    // 앨범아트 <img>
+const artEmpty = document.getElementById('art-empty');  // 빈 placeholder
+const artBox   = document.getElementById('art-box');    // 컨테이너
+
+// ========== TIMER ==========
+function fmt(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function tickPlay(){
+  elapsed = Math.min(elapsed+1, TLEN);
+  document.getElementById('np-elapsed').textContent = fmt(elapsed);
+  document.getElementById('np-remain').textContent  = fmt(TLEN-elapsed);
+  document.getElementById('np-fill').style.width    = (elapsed/TLEN*100)+'%';
+  if(elapsed>=TLEN){ stopPlay(); elapsed=0; }
+}
+function startPlay(){
+  if(playTimer) clearInterval(playTimer);
+  playing=true; playTimer=setInterval(tickPlay,1000);
+  document.getElementById('np-play').textContent='⏸';
+}
+function stopPlay(){
+  playing=false;
+  if(playTimer){ clearInterval(playTimer); playTimer=null; }
+  document.getElementById('np-play').textContent='▶';
+}
+
+document.getElementById('np-prog-track').addEventListener('click',function(e){
+  const r=this.getBoundingClientRect(), pct=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+  elapsed=Math.round(pct*TLEN);
+  document.getElementById('np-elapsed').textContent=fmt(elapsed);
+  document.getElementById('np-remain').textContent=fmt(TLEN-elapsed);
+  document.getElementById('np-fill').style.width=(pct*100)+'%';
+});
+document.getElementById('np-play').addEventListener('click',()=>playing?stopPlay():startPlay());
+document.getElementById('np-prev').addEventListener('click',()=>nav(-1));
+document.getElementById('np-next').addEventListener('click',()=>nav(1));
+
+// ========== HOME MENU ==========
+const MENU = [
+  {icon:'📷',label:'My Week'},
+  {icon:'🗓',label:'Weekly Log'},
+  {icon:'⚙',label:'Settings'},
+];
+function buildMenu(){
+  const wrap=document.getElementById('home-menu-wrap');
+  wrap.innerHTML='';
+  MENU.forEach((m,i)=>{
+    const d=document.createElement('div');
+    d.className='menu-item'+(i===curMenu?' sel':'');
+    d.innerHTML=`<span class="ml">${m.icon}  ${m.label}</span><span class="ma">›</span>`;
+    d.addEventListener('click',()=>{ curMenu=i; buildMenu(); setTimeout(()=>document.getElementById('center-btn').click(),110); });
+    wrap.appendChild(d);
+  });
+}
+
+// ========== WHEEL ==========
+const wheelEl  = document.getElementById('wheel');
+const wheelRng = document.getElementById('wheel-ring');
+let wAng=null, wAcc=0;
+const WTHR=28;
+
+function ang(cx,cy,ex,ey){ return Math.atan2(ey-cy,ex-cx)*(180/Math.PI); }
+function ctr(){ const r=wheelEl.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; }
+function inRing(x,y){
+  const c=ctr(),r=wheelEl.getBoundingClientRect(),d=Math.hypot(x-c.x,y-c.y);
+  return d>r.width/2*0.38 && d<r.width/2;
+}
+function wS(x,y){ if(!inRing(x,y))return false; const c=ctr(); wAng=ang(c.x,c.y,x,y); wAcc=0; return true; }
+function wM(x,y){
+  if(wAng===null)return;
+  const c=ctr(),a=ang(c.x,c.y,x,y);
+  let d=a-wAng; if(d>180)d-=360; if(d<-180)d+=360;
+  wAcc+=d; wAng=a;
+  if(wAcc>WTHR){wAcc=0;nav(1);flash();}
+  else if(wAcc<-WTHR){wAcc=0;nav(-1);flash();}
+}
+function wE(){ wAng=null; }
+function flash(){ wheelRng.classList.add('spin'); setTimeout(()=>wheelRng.classList.remove('spin'),280); }
+
+wheelEl.addEventListener('touchstart',e=>{const t=e.touches[0];wS(t.clientX,t.clientY);},{passive:true});
+wheelEl.addEventListener('touchmove',e=>{e.preventDefault();const t=e.touches[0];wM(t.clientX,t.clientY);},{passive:false});
+wheelEl.addEventListener('touchend',wE);
+wheelEl.addEventListener('mousedown',e=>{
+  if(!wS(e.clientX,e.clientY))return;
+  e.preventDefault();
+  const mv=ev=>wM(ev.clientX,ev.clientY);
+  const up=()=>{wE();window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);};
+  window.addEventListener('mousemove',mv);
+  window.addEventListener('mouseup',up);
+});
+
+// ========== NAVIGATION ==========
+function nav(dir){
+  if(curView==='home'){
+    curMenu=(curMenu+dir+MENU.length)%MENU.length;
+    buildMenu();
+  } else {
+    gotoDay((curDay+dir+7)%7);
+  }
+}
+
+document.getElementById('center-btn').addEventListener('click',()=>{
+  if(curView==='home'){
+    if(curMenu===0||curMenu===1) toNP();
+  } else {
+    openUpload(curDay);
+  }
+});
+
+// wheel MENU 라벨 → 홈으로
+document.querySelector('.wlabel.top').addEventListener('click',()=>{
+  if(curView==='np') toHome();
+});
+
+// 앨범아트 클릭 → 업로드
+artBox.addEventListener('click',()=>openUpload(curDay));
+
+// ========== VIEW SWITCH ==========
+function toHome(){
+  curView='home'; stopPlay();
+  document.getElementById('view-np').classList.remove('active');
+  document.getElementById('view-home').classList.add('active');
+}
+function toNP(){
+  curView='np';
+  document.getElementById('view-home').classList.remove('active');
+  document.getElementById('view-np').classList.add('active');
+  renderNP();
+}
+function gotoDay(idx){
+  curDay=idx; renderNP();
+  elapsed=0;
+  document.getElementById('np-elapsed').textContent='0:00';
+  document.getElementById('np-remain').textContent='2:54';
+  document.getElementById('np-fill').style.width='0%';
+  stopPlay();
+}
+
+// ========== NOW-PLAYING RENDER ==========
+function renderNP(){
+  document.getElementById('np-track').textContent  = (curDay+1)+' / 7';
+  document.getElementById('np-dayname').textContent = DFULL[curDay];
+  document.getElementById('np-note').textContent    = wd.notes[curDay]||'';
+
+  const photo = wd.photos[curDay];
+
+  if(photo){
+    // 사진 있음: img.src 교체 후 보이기, empty 숨기기
+    artImg.src           = photo;
+    artImg.style.display = 'block';
+    artEmpty.style.display = 'none';
+  } else {
+    // 사진 없음: img 숨기기, empty 보이기
+    artImg.style.display   = 'none';
+    artImg.src             = '';
+    artEmpty.style.display = 'flex';
+  }
+
+  // dots
+  const dotsEl=document.getElementById('np-dots');
+  dotsEl.innerHTML='';
+  DAYS.forEach((_,i)=>{
+    const d=document.createElement('div');
+    d.className='dot'+(i===curDay?' on':'');
+    dotsEl.appendChild(d);
+  });
+}
+
+// ========== FAB ==========
+function updateFab(){
+  const fab=document.getElementById('fab');
+  wd.photos.some(p=>p!==null) ? fab.classList.add('on') : fab.classList.remove('on');
+}
+
+// ========== UPLOAD MODAL ==========
+function openUpload(day){
+  if(typeof day==='number'&&day>=0) curDay=day;
+  buildModal();
+  document.getElementById('ov-upload').classList.add('open');
+}
+function closeUpload(){
+  document.getElementById('ov-upload').classList.remove('open');
+  renderNP();
+}
+document.getElementById('btn-done').addEventListener('click',closeUpload);
+document.getElementById('ov-upload').addEventListener('click',e=>{ if(e.target===document.getElementById('ov-upload')) closeUpload(); });
+
+function buildModal(){
+  const pg=document.getElementById('pgrid');
+  const ng=document.getElementById('ngrid');
+  pg.innerHTML=''; ng.innerHTML='';
+
+  DAYS.forEach((day,i)=>{
+    // --- 사진 셀 ---
+    const cell=document.createElement('div'); cell.className='pgrid-cell';
+
+    const lbl=document.createElement('div'); lbl.className='pgrid-lbl'; lbl.textContent=day;
+    cell.appendChild(lbl);
+
+    const slot=document.createElement('div');
+    slot.className='pslot'+(wd.photos[i]?' has':'');
+    slot.id='slot-'+i; slot.dataset.day=i;
+
+    if(wd.photos[i]){
+      const si=document.createElement('img');
+      si.src=wd.photos[i]; si.alt=day;
+      slot.appendChild(si);
+    }
+    const plusS=document.createElement('span'); plusS.className='plus'; plusS.textContent='+';
+    slot.appendChild(plusS);
+
+    const rmB=document.createElement('button'); rmB.className='rm'; rmB.dataset.day=i; rmB.textContent='✕';
+    rmB.addEventListener('click',e=>{
+      e.stopPropagation();
+      wd.photos[parseInt(rmB.dataset.day)]=null;
+      buildModal(); renderNP(); updateFab();
+    });
+    slot.appendChild(rmB);
+
+    slot.addEventListener('click',e=>{
+      if(e.target.closest('.rm'))return;
+      curFileTgt=parseInt(slot.dataset.day);
+      document.getElementById('file-input').click();
+    });
+    cell.appendChild(slot);
+    pg.appendChild(cell);
+
+    // --- 노트 셀 ---
+    const nc=document.createElement('div');
+    const nl=document.createElement('div'); nl.className='nlbl'; nl.textContent=day; nc.appendChild(nl);
+    const ta=document.createElement('textarea'); ta.className='note-ta';
+    ta.dataset.day=i; ta.placeholder='…'; ta.maxLength=40; ta.value=wd.notes[i]||'';
+    ta.addEventListener('input',()=>{ wd.notes[parseInt(ta.dataset.day)]=ta.value; renderNP(); });
+    nc.appendChild(ta);
+    ng.appendChild(nc);
+  });
+}
+
+// ── 파일 선택 ──
+document.getElementById('file-input').addEventListener('change',function(e){
+  const file=e.target.files[0];
+  if(!file||curFileTgt<0)return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    cropSq(ev.target.result,cropped=>{
+      wd.photos[curFileTgt]=cropped;   // 저장
+      curDay=curFileTgt;               // 해당 날짜로 이동
+      buildModal();
+      renderNP();                      // ← 스크린 즉시 갱신
+      updateFab();
+      toast(DAYS[curFileTgt]+' photo added ✓');
+    });
+    e.target.value='';
+  };
+  reader.readAsDataURL(file);
+});
+
+// ========== CROP ==========
+function cropSq(src,cb){
+  const img=new Image();
+  img.onload=()=>{
+    const sz=Math.min(img.width,img.height);
+    const c=document.createElement('canvas'); c.width=c.height=sz;
+    c.getContext('2d').drawImage(img,(img.width-sz)/2,(img.height-sz)/2,sz,sz,0,0,sz,sz);
+    cb(c.toDataURL('image/jpeg',0.88));
+  };
+  img.src=src;
+}
+
+// ========== DOWNLOAD ==========
+document.getElementById('fab').addEventListener('click',()=>document.getElementById('ov-dl').classList.add('open'));
+document.getElementById('dl-cancel').addEventListener('click',()=>document.getElementById('ov-dl').classList.remove('open'));
+document.getElementById('ov-dl').addEventListener('click',e=>{ if(e.target===document.getElementById('ov-dl')) document.getElementById('ov-dl').classList.remove('open'); });
+
+document.getElementById('dl-45').addEventListener('click',()=>{  document.getElementById('ov-dl').classList.remove('open'); doCapture('4:5');  });
+document.getElementById('dl-916').addEventListener('click',()=>{ document.getElementById('ov-dl').classList.remove('open'); doCapture('9:16'); });
+
+function doCapture(ratio){
+  toast('화면 캡처 중…');
+  ['ov-upload','ov-dl','ov-prev'].forEach(id=>document.getElementById(id).classList.remove('open'));
+  const fab=document.getElementById('fab');
+  fab.style.visibility='hidden';
+  window.scrollTo(0,0);
+
+  const root=document.getElementById('capture-root');
+  const tW=1080, tH=ratio==='4:5'?1350:1920;
+
+  setTimeout(()=>{
+    html2canvas(root,{
+      scale:2, useCORS:true, allowTaint:true, logging:false,
+      backgroundColor:'#EDE6D8',
+      scrollX:0, scrollY:0, x:0, y:0,
+      width:root.offsetWidth, height:root.offsetHeight
+    }).then(canvas=>{
+      fab.style.visibility='';
+      const out=document.createElement('canvas');
+      out.width=tW; out.height=tH;
+      const ctx=out.getContext('2d');
+      const bg=ctx.createLinearGradient(0,0,tW,tH);
+      bg.addColorStop(0,'#E8E0D0'); bg.addColorStop(0.5,'#F2EDE0'); bg.addColorStop(1,'#E0D8C8');
+      ctx.fillStyle=bg; ctx.fillRect(0,0,tW,tH);
+      for(let i=0;i<9000;i++){
+        ctx.fillStyle='rgba(0,0,0,'+(Math.random()*0.012)+')';
+        ctx.fillRect(Math.random()*tW,Math.random()*tH,1,1);
+      }
+      const pad=80, sc=Math.min((tW-pad*2)/canvas.width,(tH-pad*2)/canvas.height);
+      const fw=Math.round(canvas.width*sc), fh=Math.round(canvas.height*sc);
+      ctx.drawImage(canvas,Math.round((tW-fw)/2),Math.round((tH-fh)/2),fw,fh);
+      const fname=ratio==='4:5'?'ritual-log-feed.jpg':'ritual-log-story.jpg';
+      showPreview(out,fname,ratio);
+    }).catch(err=>{ fab.style.visibility=''; console.error(err); toast('캡처 실패. 다시 시도해주세요.'); });
+  },400);
+}
+
+function showPreview(canvas,fname,ratio){
+  const ov=document.getElementById('ov-prev');
+  document.getElementById('prev-img').src=canvas.toDataURL('image/jpeg',0.93);
+  document.getElementById('prev-lbl').textContent=ratio==='4:5'?'📸 Feed 4:5':'📱 Story 9:16';
+  ov.classList.add('open');
+  document.getElementById('prev-dl').onclick=()=>{
+    canvas.toBlob(blob=>{
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a'); a.href=url; a.download=fname;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    },'image/jpeg',0.93);
+    ov.classList.remove('open'); toast('Downloaded! ✓');
+  };
+}
+document.getElementById('prev-x').addEventListener('click',()=>document.getElementById('ov-prev').classList.remove('open'));
+document.getElementById('ov-prev').addEventListener('click',e=>{ if(e.target===document.getElementById('ov-prev')) document.getElementById('ov-prev').classList.remove('open'); });
+
+// ========== TOAST ==========
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._tid); t._tid=setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// ========== TICKER ==========
+let tidx=0;
+setInterval(()=>{
+  tidx=(tidx+1)%DAYS.length;
+  document.getElementById('ht-scroll').textContent=DAYS.slice(tidx).concat(DAYS.slice(0,tidx)).join(' · ');
+},1600);
+
+// ========== INIT ==========
+buildMenu();
+renderNP();
+updateFab();
+</script>
+</body>
+</html>
